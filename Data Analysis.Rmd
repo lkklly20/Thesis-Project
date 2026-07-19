@@ -1,0 +1,1405 @@
+---
+title: "Analysis: Discrete Emotions on the Consistency of Moral Values and Ethical Ideologies"
+author: "Kelly Le"
+date: "`r Sys.Date()`"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+### Loading Packages 
+```{r}
+library(readr) #read cvs files
+library(psych) #to calculate alpha
+library(dplyr) #backend for databases 
+library(afex) #anova analyses
+library(tidyr) #tidy messy data
+library(stringr) #wrappers for string operations 
+library(purrr) #functional programming 
+#data visualization
+library(ggplot2)
+library(ggeffects) 
+library(parameters) #model parameters 
+library(emmeans) #for adjusted means & adjusted standard errors 
+library(multcomp) #for post-hoc tests on adjusted means
+library(effectsize) #indices of effect sizes 
+library(flextable) #apa table export
+library(officer)
+library(openxlsx)
+```
+### Load Dataset
+```{r}
+qualtrics <- read_csv("C:/Users/lekke/Downloads/Thesis_July+10,+2026_16.15/Thesis_July 10, 2026_16.15.csv")
+```
+
+### Omit NAs & any other discrepancies (i.e. duplicates)
+```{r}
+#omit NA
+qualtrics_omit <- qualtrics |>
+  dplyr::filter(!is.na(Q33_1))
+
+#removing unnecessary columns (start time, end time, status, progress, duration, finished, recorded date etc.)
+qualtrics_omit = subset(qualtrics_omit[, -(1:12)]) 
+#qualtrics_omit = subset(qualtrics_omit, select = -c(109:111))
+
+#deleting row 1-2 (ques details & import que code)
+qualtrics_omit = qualtrics_omit[-(1:2), ]
+#duplicates
+qualtrics_omit <- qualtrics_omit |>
+  distinct(id, .keep_all = TRUE)
+```
+
+## Renaming Names of Columns to Questionnaires 
+### PANAS
+```{r}
+qualtrics_clean <- qualtrics_omit %>% 
+  rename(
+    #pre emotion induction
+    PRE_afraid=Q33_1, PRE_scared=Q33_2, PRE_nervous=Q33_3, 
+    PRE_jittery=Q33_4, PRE_irritable=Q33_5, PRE_hostile=Q33_6,
+    PRE_guilty=Q33_7, PRE_ashamed=Q33_8, PRE_upset=Q33_9, 
+    PRE_distressed=Q33_10, PRE_active=Q33_11, PRE_alert=Q33_12,
+    PRE_attentive=Q33_13, PRE_determined=Q33_14, 
+    
+    PRE_enthusiastic=Q34_1, PRE_excited=Q34_2, PRE_inspired=Q34_3,
+    PRE_interested=Q34_4, PRE_proud=Q34_5, PRE_strong=Q34_6, 
+    PRE_frightened=Q34_7, PRE_shaky=Q34_8, PRE_scornful=Q34_9, 
+    PRE_disgusted=Q34_10, PRE_loathing=Q34_11,
+    
+    #post emotion induction
+    POST_afraid='1/2 PANAS_1', POST_scared='1/2 PANAS_2', POST_nervous='1/2 PANAS_3', 
+    POST_jittery='1/2 PANAS_4', POST_irritable='1/2 PANAS_5', POST_hostile='1/2 PANAS_6',
+    POST_guilty='1/2 PANAS_7', POST_ashamed='1/2 PANAS_8', POST_upset='1/2 PANAS_9', 
+    POST_distressed='1/2 PANAS_10', POST_active='1/2 PANAS_11', POST_alert='1/2 PANAS_12',
+    POST_attentive='1/2 PANAS_13', POST_determined='1/2 PANAS_14', 
+    
+    POST_enthusiastic='2/2 PANAS_1', POST_excited='2/2 PANAS_2', POST_inspired='2/2 PANAS_3',
+    POST_interested='2/2 PANAS_4', POST_proud='2/2 PANAS_5', POST_strong='2/2 PANAS_6', 
+    POST_frightened='2/2 PANAS_7', POST_shaky='2/2 PANAS_8', POST_scornful='2/2 PANAS_9', 
+    POST_disgusted='2/2 PANAS_10', POST_loathing='2/2 PANAS_11'
+  )
+
+qualtrics_clean <- qualtrics_clean |>
+  dplyr::mutate(
+    Condition = dplyr::case_when(
+      !is.na(`Fear condition`) & is.na(`Anger Condition`) ~ "Fear",
+      !is.na(`Anger Condition`) & is.na(`Fear condition`) ~ "Anger",
+      TRUE ~ NA_character_
+    )
+  )
+
+```
+
+### Demographics 
+```{r}
+qualtrics_clean <- qualtrics_clean |>
+  rename (
+    Gender='Q1...110', Age='Q2', Ethnicity='Q3...112', Ethnicity_Fill='Q3_6_TEXT', Year_of_Uni='Q4', 
+    Year_Uni_Fill='Q4_5_TEXT', Major='Q5', Major_Fill='Q5_6_TEXT', AEMT_check = "Q3...66"
+  )
+
+Demographics <- qualtrics_clean |>
+  dplyr::select(id, Gender, Age, Ethnicity, Ethnicity_Fill, Year_of_Uni, Year_Uni_Fill, Major, Major_Fill)
+```
+
+```{r}
+#qualtrics_clean <- qualtrics_clean |>
+  #rename(AEMT_check = "Q3...66")
+
+qualtrics_clean <- qualtrics_clean |>
+  rename(Suspected_purpose = "Q6")
+
+qualtrics_clean <- qualtrics_clean |>
+  rename(Attention_check = "Q31_1")
+```
+
+## Attention check/manipulation check response 
+### Emotion recall accuracy 
+```{r}
+#### creating correct vs incorrect variable 
+qualtrics_clean <- qualtrics_clean |>
+  mutate(
+    emotion_correct = case_when(
+      Condition == "Fear" & AEMT_check == "Fear" ~ 1,
+      Condition == "Anger" & AEMT_check == "Anger" ~ 1,
+      TRUE ~ 0
+    )
+  )
+  
+#### analyze manipulation check
+mean(qualtrics_clean$emotion_correct, na.rm = TRUE)
+```
+0.9327731
+
+```{r}
+#### by condition
+qualtrics_clean |> 
+  group_by(Condition) |>
+  summarise(
+    accuracy = mean(emotion_correct, na.rm = TRUE),
+    n = n()
+  )
+```
+Anger (n=55) = 0.982 
+Fear (n=59) = 0.966
+
+```{r}
+#### chi-square test (did groups differ in correctness)
+aemt_table_check <- table(qualtrics_clean$Condition, qualtrics_clean$emotion_correct)
+chisq.test(aemt_table_check)
+```
+
+### Instructional response accuracy
+```{r}
+qualtrics_clean <- qualtrics_clean |>
+   mutate(
+     correct_response = case_when(
+       Attention_check == "Strongly Agree" ~ 1,
+       TRUE ~ 0
+     )
+   )
+
+qualtrics_clean |>
+  summarise(
+    accuracy = mean(correct_response, na.rm = TRUE),
+    n = n()
+  )
+
+qualtrics_clean |>
+  summarise(
+    correct = sum(correct_response == 1, na.rm = TRUE),
+    incorrect = sum(correct_response == 0, na.rm = TRUE),
+    accuracy = mean(correct_response, na.rm = TRUE),
+    n = n()
+  )
+```
+Correct = 39; Incorrect = 80
+Accuracy = 0.328 = 32.8% 
+N = 119
+
+### AEMT narrative length 
+```{r}
+#### testing engagement with memory task
+qualtrics_clean <- qualtrics_clean |>
+  mutate(
+    Memory_response = coalesce(`Fear condition`, `Anger Condition`)
+  )
+
+qualtrics_clean <- qualtrics_clean |>
+  mutate(
+    word_count = str_count(Memory_response, "\\S+")
+  )
+
+summary(qualtrics_clean$word_count)
+```
+mean word_count = 138.06
+
+#### word count/narrative length by condition 
+```{r}
+word_count_summary <- qualtrics_clean |>
+  group_by(Condition) |>
+  summarise(
+    mean_words = round(mean(word_count, na.rm = TRUE),2),
+    sd_words = round(sd(word_count, na.rm = TRUE),2),
+    n = n()
+  )
+
+word_count_summary
+```
+Anger (M = 142, SD = 105) Fear (135, SD = 133)
+
+```{r}
+#### testing whether narrative differ between conditions 
+t.test(word_count ~ Condition, data = qualtrics_clean)
+```
+Anger M = 141.87; Fear M = 134.51
+*t*(1, 108.91) = 0.33, p = 0.743. CI = [-36.95, 51.68]
+
+### Exploratory Data Analysis
+```{r}
+str(qualtrics_clean)
+colnames(qualtrics_clean)
+```
+N = 119
+
+# Organizing/Separating Questionnaires & Calculations 
+## EPQ
+```{r}
+#### Separate into idealism and relativism 
+EPQ <- qualtrics_clean |> 
+  dplyr::select(id, 'EPQ 1.1_1', 'EPQ 1.1_2', 'EPQ 1.1_3', 'EPQ 1.1_4', 'EPQ 1.1_5', 
+          'EPQ 1.2_1', 'EPQ 1.2_2', 'EPQ 1.2_3', 'EPQ 1.2_4', 'EPQ 1.2_5' ) |>
+  pivot_longer(cols = starts_with("E"),
+               names_to = "Items",
+               values_to = "Responses") |>
+  mutate(Questionnaire = "EPQ",
+         Subscale = case_when(str_starts(Items, "EPQ 1.1") ~ "Idealism",
+                              str_starts(Items, "EPQ 1.2") ~ "Relativism"),
+         
+         #responses into numeric values 
+         Response_code = case_when(Responses == "Strongly disagree" ~ 1,
+                                   Responses == "Disagree" ~ 2,
+                                   Responses == "Neutral" ~ 3,
+                                   Responses == "Agree" ~ 4,
+                                   Responses == "Strongly agree" ~ 5)) |>
+  #re-order of data frame
+  dplyr::select(id, Questionnaire,Items, Subscale, Response_code, Responses)
+
+### EPQ Scores total
+EPQ_Scores_Total <- EPQ |>
+  group_by(id) |>
+  summarize(
+    EPQ_Score_Total = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  ) 
+
+summary(EPQ_Scores_Total)
+
+### EPQ Scores of idealism and relativism 
+EPQ_Scores <- EPQ |>
+  group_by(id, Subscale) |>
+  summarise(
+    score = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  )|>
+  tidyr::pivot_wider(
+    names_from = Subscale,
+    values_from = score
+  )
+
+summary(EPQ_Scores)
+```
+**TOTAL**
+Mean = 3.597; Median = 3.600
+**IDEALISM**
+Mean = 3.309; Median = 3.400
+**RELATIVISM**
+Mean = 3.886; Median 4.000
+
+## EPQ Calculations 
+```{r}
+#### Categorizing into high/low idealism/relativism 
+EPQ_Scores <- EPQ_Scores |>
+  mutate(
+    Idealism_level = if_else(
+      Idealism >= median(Idealism, na.rm = TRUE), # median split from sample
+      "High",
+      "Low"
+    ),
+    Relativism_level = if_else(
+      Relativism >= median(Relativism, na.rm = TRUE), # median split from sample
+      "High",
+      "Low"
+    ),
+    Ethical_ideology = case_when(
+      Idealism_level == "Low" &
+        Relativism_level == "Low" ~ "Exceptionist",
+      Idealism_level == "Low" &
+        Relativism_level == "High" ~ "Subjectivist",
+      Idealism_level == "High" &
+        Relativism_level == "Low" ~ "Absolutist",
+      Idealism_level == "High" &
+        Relativism_level == "High" ~ "Situationist"
+    )
+  )
+```
+## EPQ Alpha
+```{r}
+#### Alpha
+EPQ_wide <- EPQ |>
+  dplyr::select (id, Items, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Items,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+EPQ_alpha <- psych::alpha(EPQ_wide |> 
+        dplyr::select(-id))
+EPQ_alpha
+```
+
+```{r}
+#### alpha idealism
+EPQ_idealism <- EPQ_wide[, c("EPQ 1.1_1", "EPQ 1.1_2", "EPQ 1.1_3", "EPQ 1.1_4", "EPQ 1.1_5")]
+psych::alpha(EPQ_idealism)
+
+#### alpha relativism
+EPQ_relativism <- EPQ_wide[, c("EPQ 1.2_1", "EPQ 1.2_2", "EPQ 1.2_3", "EPQ 1.2_4", "EPQ 1.2_5")]
+psych::alpha(EPQ_relativism)
+```
+$\alpha$ idealism = 0.63
+$\alpha$ relativism = 0.78
+$\alpha$ overall = 0.65
+
+# PANAS
+```{r}
+#### Separate into post-panas & pre-panas
+PANAS <- qualtrics_clean |>
+  dplyr::select(id, Condition, 
+         ###pre-emotion induction
+         PRE_afraid, PRE_scared, PRE_nervous, PRE_jittery, 
+         PRE_irritable, PRE_hostile, PRE_guilty, PRE_ashamed,
+         PRE_upset, PRE_distressed, PRE_active, PRE_alert, PRE_attentive, 
+         PRE_determined, PRE_enthusiastic,
+         PRE_excited, PRE_inspired, PRE_interested, PRE_proud, PRE_strong, 
+         PRE_frightened, PRE_shaky, PRE_scornful,
+         PRE_disgusted, PRE_loathing,
+         
+         ###post-emotion induction
+         POST_afraid, POST_scared, POST_nervous, POST_jittery, POST_irritable, 
+         POST_hostile, POST_guilty,
+         POST_ashamed, POST_upset, POST_distressed, POST_active, POST_alert, 
+         POST_attentive, POST_determined,
+         POST_enthusiastic, POST_excited, POST_inspired, POST_interested, 
+         POST_proud, POST_strong, POST_frightened,
+         POST_shaky, POST_scornful, POST_disgusted, POST_loathing) |>
+  pivot_longer(cols = matches("^PRE|^POST"), 
+               names_to = "Items",
+               values_to = "Responses") |>
+  mutate(Questionnaire = "PANAS_X",
+         Subscale = case_when(str_starts(Items, "PRE") ~ "Pre_Induction",
+                              str_starts(Items, "POST")~ "Post_Induction"),
+         Emotion = str_remove(Items, "^PRE_|^POST_"),
+         
+         ###pos./neg. affect
+         Affect_Type = case_when(
+           Emotion %in% c("active", "alert", "attentive", "determined", "enthusiastic", "excited",
+                          "inspired", "interested", "proud", "strong") ~ "Positive Affect", 
+           TRUE ~ "Negative Affect" ),
+         
+         ###separate hostility & fear
+         Negative_Subtype = case_when(
+           Emotion %in% c("afraid", "scared", "frightened", "nervous", "jittery", "shaky") ~ "Fear",
+           Emotion %in% c("angry", "hostile", "irritable", "scornful", "disgusted", 
+                          "loathing") ~ "Hostility",
+           
+           Emotion %in% c("guilty", "ashamed", "upset", "distressed") ~ "Negative"),
+         
+        ###responses into numeric form
+           Response_code = case_when(Responses == "Very slightly or not at all" ~ 1,
+                                     Responses == "A little" ~ 2,
+                                     Responses == "Moderately" ~ 3,
+                                     Responses == "Quite a bit" ~ 4,
+                                     Responses == "Extremely" ~ 5)) |>
+        ###reorder data frame
+         dplyr::select(id, Questionnaire, Subscale, Affect_Type, Negative_Subtype, Emotion, Response_code, Responses, Condition)
+
+```
+## PANAS Calculations 
+```{r}
+PANAS_Scores <- PANAS |>
+  group_by(id, Subscale, Affect_Type) |>
+  summarize(
+    score = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  pivot_wider(
+    names_from = c(Subscale, Affect_Type),
+    values_from = score
+  )
+
+PANAS_Change <- PANAS_Scores |>
+  rename_with(~ gsub("_Induction", "", .x)) |>
+  rename_with(~ gsub(" ", "_", .x)) 
+
+PANAS_Change <- PANAS_Change |>
+  mutate(
+      Positive_Affect_Change =
+        `Post_Positive_Affect` - `Pre_Positive_Affect`,
+      
+      Negative_Affect_Change =
+        `Post_Negative_Affect` -`Pre_Negative_Affect`
+  )
+
+summary(PANAS_Change)
+```
+## PANAS Alpha
+```{r}
+#### PANAS Total Alpha
+PANAS_wide <- PANAS |>
+  dplyr::select(id, Affect_Type, Emotion, Response_code) |>
+  group_by(id, Emotion) |>
+  summarise(score = mean(Response_code, na.rm = TRUE), .groups = "drop") |>
+  tidyr::pivot_wider(
+    names_from = Emotion,
+    values_from = score
+  )
+
+PANAS_alpha <- psych::alpha(PANAS_wide |>
+                              dplyr::select(-id)
+                            )
+PANAS_alpha
+
+#### PA Alpha
+PANAS_PA_wide <- PANAS |>
+  dplyr::filter(Affect_Type == "Positive Affect") |>
+  dplyr::select(id, Affect_Type, Emotion, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Emotion,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+PANAS_PA_alpha <- psych::alpha(PANAS_PA_wide |>
+                          dplyr::select(-id, -Affect_Type))
+                        
+PANAS_PA_alpha
+
+#### NA Alpha
+PANAS_NA_wide <- PANAS |>
+  dplyr::filter(Affect_Type == "Negative Affect") |>
+  dplyr::select(id, Affect_Type, Emotion, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Emotion,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+PANAS_NA_alpha <- psych::alpha(PANAS_NA_wide |>
+                          dplyr::select(-id, -Affect_Type))
+PANAS_NA_alpha
+```
+*Positive Affect* $\alpha$ = 0.93
+*Negative Affect* $\alpha$ = 0.93
+*PANAS* = 0.91
+**POSITIVE**
+Pre_Positive_Affect mean = 2.808 
+Post_Positive_Affect mean = 2.638
+Positive_Affect_Change mean = -0.1706 
+
+**NEGATIVE**
+Pre_Negative_Affect mean = 1.871 
+Post_Negative_Affect mean = 1.756 
+Negative_Affect_Change mean = -0.11429 
+
+## PANAS Fear/Hostility Calculations
+```{r}
+PANAS_Fear_Hostility <- PANAS |>
+  filter(Negative_Subtype %in% c("Fear", "Hostility")) |>
+  group_by(id, Subscale, Negative_Subtype, Condition) |>
+  summarize(
+    score = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  pivot_wider(
+    names_from = c(Subscale, Negative_Subtype),
+    values_from = score
+  )
+
+PANAS_FH_Change <- PANAS_Fear_Hostility |>
+  mutate(
+    Fear_Change = 
+      Post_Induction_Fear - Pre_Induction_Fear,
+    Hostility_Change = 
+      Post_Induction_Hostility - Pre_Induction_Hostility
+  )
+
+summary(PANAS_FH_Change)
+```
+Pre_Fear mean = 2.010 
+Post_Fear mean = 1.891 
+Fear_Change mean = -0.1190 
+
+Pre_Hostility mean = 1.649
+Post_Hostility mean = 1.561 
+Hostility_Change mean = -0.08739 
+
+### PANAS manipulation check
+```{r}
+#### Fear
+fear_long <- PANAS_Fear_Hostility |>
+  dplyr::select(id, Condition, Pre_Induction_Fear, Post_Induction_Fear) |>
+  pivot_longer(
+    cols = c(Pre_Induction_Fear, Post_Induction_Fear),
+    names_to = "Time",
+    values_to = "Fear"
+  )
+
+fear_long$Time <- factor(
+  fear_long$Time,
+  levels = c("Pre_Induction_Fear", "Post_Induction_Fear"),
+  labels = c("Pre", "Post")
+)
+
+#### mixed anova
+fear_check <- aov_ez(id = "id", dv = "Fear", data = fear_long, within = "Time", between = "Condition")
+fear_check
+
+fear_effsize <- eta_squared(fear_check, partial = TRUE)
+fear_effsize
+
+fear_check_table <- as.data.frame(anova(fear_check))   
+fear_check_table <- round(fear_check_table, 5)
+fear_check_ft <- flextable(fear_check_table)
+save_as_docx(fear_check_ft, path = "anova fear check.docx")
+```
+
+```{r}
+### Hostility
+hostility_long <- PANAS_Fear_Hostility |>
+  dplyr::select(id, Condition, Pre_Induction_Hostility, Post_Induction_Hostility) |>
+  tidyr::pivot_longer(
+    cols = c(Pre_Induction_Hostility, Post_Induction_Hostility),
+    names_to = "Time",
+    values_to = "Hostility"
+  )
+
+hostility_long$Time <- factor(
+  hostility_long$Time,
+  levels = c("Pre_Induction_Hostility", "Post_Induction_Hostility"),
+  labels = c("Pre", "Post")
+)
+
+hostility_check <- aov_ez(id = "id", dv = "Hostility", data = hostility_long, within = "Time", between = "Condition")
+hostility_check
+
+hostility_effsize <- eta_squared(hostility_check, partial = TRUE)
+hostility_effsize
+
+hostility_check_table <- as.data.frame(anova(hostility_check))
+hostility_check_table <- round(hostility_check_table, 5)
+hostility_check_ft <- flextable(hostility_check_table)
+save_as_docx(hostility_check_ft, path = "anova hostility check.docx")
+``` 
+
+```{r}
+#### Fear alpha
+panas_fear_wide <- PANAS |>
+  dplyr::filter(Negative_Subtype == "Fear") |>
+  dplyr::select(id, Negative_Subtype, Emotion, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Emotion,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+panas_fear_alpha <- psych::alpha(panas_fear_wide |>
+                          dplyr::select(-id, -Negative_Subtype))
+panas_fear_alpha 
+
+panas_hostility_wide <- PANAS |>
+  dplyr::filter(Negative_Subtype == "Hostility") |>
+  dplyr::select(id, Negative_Subtype, Emotion, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Emotion,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+#### hostility alpha
+panas_hostility_alpha <- psych::alpha(panas_hostility_wide |>
+                          dplyr::select(-id, -Negative_Subtype))
+panas_hostility_alpha
+```
+fear alpha = 0.89
+hostility alpha = 0.83
+
+# MFQ
+```{r}
+#### Separate subscales/domains 
+MFQ <- qualtrics_clean |>
+  dplyr::select(
+    id,
+    starts_with("P1.1"),
+    starts_with("P1.2"),
+    starts_with("P2.1"),
+    starts_with("P2.2")
+  ) |>
+  tidyr::pivot_longer(
+    cols = -id,
+    names_to = "Items",
+    values_to = "Responses"
+  ) |>
+  dplyr::mutate(
+    Questionnaire = "MFQ",
+    Subscale = dplyr::case_when(
+      Items %in% c('P1.1 MFQ-30_1','P1.1 MFQ-30_7','P1.2 MFQ-30_4','P2.1 MFQ-30_2',
+                   'P2.1 MFQ-30_8','P2.2 MFQ-30_5') ~ "HarmCare",
+      
+      Items %in% c('P1.1 MFQ-30_2','P1.1 MFQ-30_8','P1.2 MFQ-30_5','P2.1 MFQ-30_3',
+                   'P2.2 MFQ-30_1','P2.2 MFQ-30_6') ~ "FairnessReciprocity",
+      
+      Items %in% c('P1.1 MFQ-30_3','P1.2 MFQ-30_1','P1.2 MFQ-30_6','P2.1 MFQ-30_5',
+                   'P2.2 MFQ-30_2','P2.2 MFQ-30_7') ~ "IngroupLoyalty",
+      
+      Items %in% c('P1.1 MFQ-30_4','P1.2 MFQ-30_2','P1.2 MFQ-30_8','P2.1 MFQ-30_6',
+                   'P2.2 MFQ-30_3','P2.2 MFQ-30_8') ~ "AuthorityRespect",
+      
+      Items %in% c('P1.1 MFQ-30_5','P1.2 MFQ-30_3','P2.1 MFQ-30_1','P2.1 MFQ-30_7',
+                   'P2.2 MFQ-30_4','P2.2 MFQ-30_9') ~ "PuritySanctity"
+    ),
+  
+    Response_code = dplyr::case_when(
+      Responses == "Not at all relevant" ~ 0,
+      Responses == "Not very relevant" ~ 1,
+      Responses == "Slightly relevant" ~ 2,
+      Responses == "Somewhat relevant" ~ 3,
+      Responses == "Very relevant" ~ 4,
+      Responses == "Extremely relevant" ~ 5,
+      Responses == "Strongly disagree" ~ 0,
+      Responses == "Moderately disagree" ~ 1,
+      Responses == "Slightly disagree" ~ 2,
+      Responses == "Slightly agree" ~ 3,
+      Responses == "Moderately agree" ~ 4,
+      Responses == "Strongly agree" ~ 5,
+      TRUE ~ NA_real_
+    )
+  )|>
+#reorder data frame 
+  dplyr::select(id, Questionnaire, Items, Subscale, Response_code, Responses)
+```
+## MFQ Calculations 
+```{r}
+#### domain scores
+MFQ_Scores <- MFQ |>
+  dplyr::group_by(id, Subscale) |>
+  dplyr::summarise(
+    score = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  tidyr::pivot_wider(
+    names_from = Subscale,
+    values_from = score
+  )
+
+#### total (all domains)
+MFQ_Total <- MFQ |>
+  dplyr::group_by(id) |>
+  dplyr::summarise(
+    MFQ_Total = mean(Response_code, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+summary(MFQ_Scores)
+summary(MFQ_Total)
+```
+## MFQ Alpha
+```{r}
+#### Alpha
+MFQ_wide <- MFQ |>
+  dplyr::select(id, Items, Response_code) |>
+  tidyr::pivot_wider(
+    names_from = Items,
+    values_from = Response_code,
+    values_fn = mean
+  )
+
+MFQ_alpha <- psych::alpha(MFQ_wide |> 
+        dplyr::select(-id))
+MFQ_alpha
+```
+$\alpha$ = 0.82
+
+**MFQ_Total** mean = 2.943
+
+*AuthorityRespect* mean = 2.3810  
+*FairnessReciprocity* mean = 3.161
+*HarmCare* mean = 3.815 
+*IngroupLoyalty* mean = 2.538 
+*PuritySanctity* mean = 3.102
+
+# Main Analysis
+```{r}
+#Conditions_df <- qualtrics_clean |>
+  #dplyr::select(id, Condition)
+
+aggre_data <- EPQ_Scores_Total |>
+  left_join(EPQ_Scores, by = "id") |>
+  left_join(MFQ_Scores, by = "id") |>
+  left_join(MFQ_Total, by = "id") |>
+  left_join(PANAS_Change, by = "id") |>
+  left_join(PANAS_FH_Change, by = "id") |>
+  left_join(Demographics, by = "id") 
+
+aggre_data$Condition <- factor(
+  aggre_data$Condition,
+  levels = c("Fear", "Anger")
+)
+
+aggre_data$Idealism_level <- factor(
+  aggre_data$Idealism_level,
+  levels = c("Low", "High")
+)
+
+aggre_data$Relativism_level <- factor(
+  aggre_data$Relativism_level,
+  levels = c("Low", "High")
+)
+```
+
+## Idealism Descriptive 
+```{r}
+idealism_descriptives <- aggre_data |>
+  summarise(M = mean(MFQ_Total), SD = sd(MFQ_Total), n = n(), .by = c(Condition, Idealism_level))
+
+idealism_descriptives
+```
+## Relativism Descriptive
+```{r}
+relativism_descriptives <- aggre_data |>
+  summarise(M = mean(MFQ_Total), SD = sd(MFQ_Total), n = n(), .by = c(Condition, Relativism_level))
+
+relativism_descriptives
+```
+## PANAS Descriptive
+```{r}
+na_descriptive <- aggre_data |>
+  summarise(pre_na_M = mean(Pre_Negative_Affect), pre_na_SD = sd(Pre_Negative_Affect),
+            post_na_M = mean(Post_Negative_Affect), post_na_SD = sd(Post_Negative_Affect), 
+            )
+
+na_descriptive
+
+pa_descriptive <- aggre_data |>
+  summarise(pre_pa_M = mean(Pre_Positive_Affect), pre_pa_SD = sd(Pre_Positive_Affect),
+            post_pa_M = mean(Post_Positive_Affect), post_pa_SD = sd(Post_Positive_Affect))
+
+pa_descriptive
+
+fear_descriptives <- aggre_data |>
+  summarise(pre_M = mean(Pre_Induction_Fear), pre_SD = sd(Pre_Induction_Fear),
+            post_M = mean(Post_Induction_Fear), post_SD = sd(Post_Induction_Fear),
+            .by = (Condition))
+
+fear_descriptives
+
+anger_descriptives <- aggre_data |>
+  summarise(pre_M = mean(Pre_Induction_Hostility), pre_SD = sd(Pre_Induction_Hostility),
+            post_M = mean(Post_Induction_Hostility), post_SD = sd(Post_Induction_Hostility),
+            .by = (Condition))
+
+anger_descriptives
+  
+```
+
+## Manipulation check Pre-/Post- Positive Affect PANAS
+```{r}
+pa_long <- aggre_data |>
+  dplyr::select(id, Condition, Pre_Positive_Affect, Post_Positive_Affect) |>
+  tidyr::pivot_longer(
+    cols = c(Pre_Positive_Affect, Post_Positive_Affect),
+    names_to = "Time",
+    values_to = "PA"
+  ) |>
+  mutate(
+    Time = recode(Time,
+                  Pre_Positive_Affect = "Pre",
+                  Post_Positive_Affect = "Post"),
+    Time = factor(Time, levels = c("Pre", "Post")),
+    Condition = factor(Condition),
+    id = factor(id)
+  )
+```
+
+```{r}
+pa_check <- aov_car(PA ~ Condition*Time + Error(id/Time),
+                    data = pa_long)
+pa_check
+
+### APA ANOVA Table
+pa_aov_table <- as.data.frame(anova(pa_check))
+pa_aov_table <- round(pa_aov_table, 5)
+pa_aov_ft <- flextable(pa_aov_table)
+save_as_docx(pa_aov_ft, path = "PA anova.docx")
+```
+
+```{r}
+### group means 
+pa_long |> group_by(Time) |>
+  summarise(
+    M = mean(PA, na.rm = TRUE),
+    SD = sd(PA, na.rm = TRUE),
+    n = n()
+  )
+
+### effect size
+pa_effectsize <- eta_squared(pa_check, partial = TRUE)
+pa_effectsize
+```
+**PRE** Mean = 2.81, SD = 0.901
+**POST** Mean = 2.64, SD = 0.952
+
+For a control check, a mixed ANOVA  was conducted to examine changes in affect from pre- to post-positive affect. There was a significant *main effect of time* *F*(1, 111) = 18.12, *p* < 0.001, $\eta^2p$ = 0.14, indicating a change in positive affect from pre- (*M* = 2.83, *SD* = 0.901) to post-induction (*M* = 2.64, *SD* = 0.952). However, this change did not differ between conditions, as the *condition and time interaction* was not significant, *F*(1, 111) = 2.47, *p* = 0.119, $\eta^2p$ = 0.02. A significant main effect of time most likely suggest general arousal effect rather than specific condition of fear/anger induction. 
+
+Overall, positive affect was not deferentially influenced by condition, suggesting that manipulation primarily affected negative affect rather than general positive mood. 
+
+## Manipulation check Pre-/Post- Negative Affect PANAS
+```{r}
+na_long <- aggre_data |>
+  dplyr::select(id, Condition, Pre_Negative_Affect, Post_Negative_Affect) |>
+  tidyr::pivot_longer(
+    cols = c(Pre_Negative_Affect, Post_Negative_Affect),
+    names_to = "Time",
+    values_to = "NA_"
+  ) |>
+  mutate(
+    Time = recode(Time,
+                  Pre_Negative_Affect = "Pre",
+                  Post_Negative_Affect = "Post"),
+    Time = factor(Time, levels = c("Pre", "Post")),
+    Condition = factor(Condition),
+    id = factor(id)
+  )
+```
+
+```{r}
+### anova
+na_long_aov <- aov_car(NA_ ~ Condition*Time + Error(id/Time),
+                   data = na_long)
+na_long_aov
+
+### APA ANOVA Table 
+na_aov_table <- as.data.frame(anova(na_long_aov))
+na_aov_table <- round(na_aov_table, 5)
+na_aov_ft <- flextable(na_aov_table)
+save_as_docx(na_aov_ft, path = "NA anova.docx")
+```
+
+```{r}
+### group means
+na_long |> group_by(Condition, Time) |>
+  summarise(
+    M = mean(NA_, na.rm = TRUE),
+    SD = sd(NA_, na.rm = TRUE),
+    n = n()
+  )
+
+na_long |> group_by(Time) |>
+  summarise(
+    M = mean(NA_, na.rm = TRUE),
+    SD = sd(NA_, na.rm = TRUE),
+    n = n()
+  )
+
+### effect size
+na_long_effectsize <- eta_squared(na_long_aov, partial = TRUE)
+na_long_effectsize
+```
+**PRE** Mean = 1.87, SD = 0.693
+**POST** Mean = 1.75, SD = 0.717
+
+**PRE-FEAR** Mean = 1.88, SD = 0.710
+**POST-FEAR** Mean = 1.83, SD = 0.764
+**PRE-ANGER** Mean = 1.86, SD = 0.680
+**POST-ANGER** Mean = 1.68, SD = 0.661
+
+A mixed-design ANOVA was conducted to examine changes in affect from pre- to post-negative affect manipulation. There was a significant *main affect of time*, indicating that participants' affect significantly changed from pre-induction (*M* = 1.87, *SD* = 0.693) to post-induction (*M* = 1.75, *SD* = 0.717), *F*(1, 111) = 7.66, *p* = 0.007, $\eta^2p$ = 0.07. However, there was not a significant *interaction affect* between emotion condition and time, *F*(1, 111) = 2.38, *p* = 0.126, $\eta^2p$ = 0.02, indicating that changes in affect over time did not differ between the fear and anger condition. 
+
+## MFQ X Emotion(Fear/Anger)
+```{r}
+aov_mfq_condition <- aov_car(MFQ_Total ~ 
+                      Condition + Error(id),
+                    data = aggre_data)
+
+aov_mfq_condition
+```
+
+# (High/Low)Idealism X Emotion(Fear/Anger)
+```{r}
+aov_idealism_condition_mfq <- aov_car(MFQ_Total ~ 
+                                        Idealism_level*Condition + Error(id),
+                                      data = aggre_data)
+aov_idealism_condition_mfq 
+
+#### interaction plot
+emmeans::emmip(aov_idealism_condition_mfq, Condition ~ Idealism_level, CIs = TRUE)+
+   labs(
+     x = "Idealism Levels",
+     y = "Estimated Marginal Mean (MFQ)",
+     color = "Condition"
+   )+
+  scale_color_manual(
+    values = c(
+      "Fear" = "#36648B",
+      "Anger" = "#EE9A49"
+    )) +
+  theme_minimal(base_size = 11)
+
+aov_I_C_mfq_effsize <- eta_squared(aov_idealism_condition_mfq, partial = TRUE)
+aov_I_C_mfq_effsize
+
+### Group means
+aggre_data |> 
+  group_by(Idealism_level, Condition) |>
+  summarise(
+    M = mean(MFQ_Total, na.rm = TRUE),
+    SD = sd(MFQ_Total, na.rm = TRUE),
+    n = n()
+  )
+
+### anova table display
+model_parameters(aov_idealism_condition_mfq , type = 3,
+                 effectsize_type = "eta") |>
+  display(align = "left")
+```
+
+```{r}
+### APA anova table export
+aov_IC_mfq_table <- as.data.frame(anova(aov_idealism_condition_mfq))
+aov_IC_mfq_table <- round(aov_IC_mfq_table, 4)
+aov_IC_mfq_ft <- flextable(aov_IC_mfq_table) |>
+  set_caption("Mixed ANOVA Results for MFQ Scores on the Effects of Idealism Levels and Emotions")
+
+save_as_docx(
+  aov_IC_mfq_ft,
+  path = "ANOVA_results2.docx"
+)
+```
+Low Idealism-Fear (Mean = 3.01, SD = 0.504)
+Low Idealism-Anger (Mean = 2.88, SD = 0.457)
+High Idealism- Fear (Mean = 2.86, SD = 0.577)
+High Idealism- Anger (Mean = 2.96, SD = 0.443)
+
+A 2 x 2 between subjects ANOVA was conducted to examine the effects of idealism levels (high vs. low) and emotions (fear vs. anger) on MFQ total scores. The *main effect on levels* of idealism was not significant, *F*(1, 109) = 0.04, *p* = 0.850, $\eta^2p$ = 0.0003. The main *effect of emotions* was also not significant, *F*(1, 109) = 0.13, *p* = 0.715, $\eta^2p$ = 0.0012. The *interaction* between levels of Idealism and emotions was not significant *F*(1, 109) = 0.92, *p* = 0.339, $\eta^2p$ = 0.0084.
+
+# (High/Low)Relativism + Emotion(Fear/Anger)
+```{r}
+aov_relativism_condition_mfq <- aov_car(MFQ_Total ~ 
+                                          Relativism_level*Condition + Error(id),
+                                        data = aggre_data)
+aov_relativism_condition_mfq
+
+#### interaction plot
+emmeans::emmip(aov_relativism_condition_mfq, Condition ~ Relativism_level, CIs = TRUE)+
+   labs(
+     x = "Relativism Levels",
+     y = "Estimated Marginal Mean (MFQ)",
+     color = "Condition"
+   ) +
+  scale_color_manual(
+    values = c(
+      "Fear" = "#36648B",
+      "Anger" = "#EE9A49"
+    )) +
+  theme_minimal(base_size = 11)
+
+
+aov_R_C_mfq_effsize <- eta_squared(aov_relativism_condition_mfq, partial = TRUE)
+aov_R_C_mfq_effsize
+
+#### finding group means and sd for significant findings
+aggre_data |> 
+  group_by(Relativism_level, Condition) |>
+  summarise(
+    M = mean(MFQ_Total, na.rm = TRUE),
+    SD = sd(MFQ_Total, na.rm = TRUE),
+    n = n()
+  )
+
+### anova table export
+model_parameters(aov_relativism_condition_mfq, type = 3,
+                 effectsize_type = "eta") |>
+  display(align = "left")
+
+```
+
+```{r}
+### APA anova table export
+aov_RC_mfq_table <- as.data.frame(anova(aov_relativism_condition_mfq))
+aov_RC_mfq_table <- round(aov_RC_mfq_table, 5)
+aov_RC_mfq_ft <- flextable(aov_RC_mfq_table) |>
+  set_caption("Mixed ANOVA Results for MFQ Scores on the Effects of Relativism Levels and Emotions")
+
+save_as_docx(
+  aov_RC_mfq_ft,
+  path = "ANOVA_results.docx"
+)
+```
+Low Relativism-Fear (Mean = 2.79, SD = 0.506)
+Low Relativism-Anger (Mean = 2.72, SD = 0.491)
+High Relativism-Fear (Mean = 3.11, SD = 0.542)
+High Relativism-Anger (Mean = 3.06, SD = 0.366)
+
+A 2 x 2 between subjects ANOVA was conducted to examine the effects of relativism levels (high vs. low) and emotions (fear vs. anger) on MFQ total scores. There is a significant *main effect of relativism level,* *F*(1, 109) = 12.08, *p*< 0.001, $\eta^2p$ = 0.10, indicating that the MFQ total scores differed between participants with high and low relativism levels. The main *effects of emotions* was not significant, *F*(1, 109) = 0.80, *p* = 0.373, $\eta^2p$ = 0.0073. The *interaction* between levels of relativism and emotions was not significant *F*(1, 109) = 0.11, *p* = 0.741, $\eta^2p$ = 0.001.
+
+# Model Estimated Means on (High/Low)Idealism
+```{r}
+emm2 <- emmeans(
+  aov_relativism_condition_mfq,
+  ~ Relativism_level * Condition
+)
+
+emm1 <- emmeans(
+  aov_idealism_condition_mfq,
+  ~ Idealism_level * Condition
+)
+
+emm1
+emm1_df <- as.data.frame(emm1)
+```
+## model plot estimated means (high/low) Idealism 
+```{r}
+plot_data <- as.data.frame(emm1)
+
+ggplot(plot_data, 
+       aes(x = Idealism_level,
+           y = emmean,
+           fill = Condition)) +
+  geom_col(position = position_dodge(0.8)) +
+  geom_errorbar(
+    aes(ymin = lower.CL, ymax = upper.CL),
+    position = position_dodge(0.8),
+    width = 0.2
+  ) +
+  scale_fill_manual(
+    values = c(
+    "Fear" = "#36648B",
+    "Anger" = "#EE9A49"
+    )
+  ) +
+  theme_minimal() +
+  labs(
+    x = "Idealism Level",
+    y = "Estimated MFQ Score",
+    fill = "Condition"
+  )
+
+```
+## test simple effects 
+```{r}
+emmeans(emm1, pairwise ~ Idealism_level | Condition)
+```
+Simple effects analyses indicated that within the anger condition, moral intuition scores did not significantly differ between participants high in idealism (*M*=2.96) and low in idealism (*M*=2.88), *p* = 0.5945. 
+
+Similarly, within the fear condition, moral intuition scores did not significantly differ between low idealism (*M*=3.01) and high idealism (*M*=2.90) participants, *p* = 0.4088.
+
+# Model Estimated Means on (High/Low)Relativism
+```{r}
+emm2 <- emmeans(
+  aov_relativism_condition_mfq,
+  ~ Relativism_level * Condition
+)
+
+emm2
+emm2_df<- as.data.frame(emm2)
+```
+## Model plot estimated means (high/low) Relativism 
+```{r}
+plot_data <- as.data.frame(emm2)
+
+ggplot(plot_data, 
+       aes(x = Relativism_level,
+           y = emmean,
+           fill = Condition)) +
+  geom_col(position = position_dodge(0.8)) +
+  geom_errorbar(
+    aes(ymin = lower.CL, ymax = upper.CL),
+    position = position_dodge(0.8),
+    width = 0.2
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Fear" = "#36648B",
+      "Anger" = "#EE9A49"
+    )
+  ) +
+  theme_minimal() +
+  labs(
+    x = "Relativism Level",
+    y = "Estimated MFQ Score",
+    fill = "Condition"
+  )
+```
+## test simple effects 
+```{r}
+emmeans(emm2, pairwise ~ Relativism_level | Condition)
+```
+Simple effects analyses indicated  that within the anger condition, moral intuition scores did significantly differ between participants high in relativism (*M* = 3.06) and participants low in relativism (*M* = 2.72), *p* =  0.0100. 
+
+Meanwhile, within the fear condition, moral intuition scores are also significantly different between participants high in relativism (*M* = 3.11) and low in relativism (*M* = 2.83) participants, *p* = 0.0243. 
+
+## Plot- continuous epq score x mfq score relationship split by condition
+```{r}
+ggplot(aggre_data, aes( x = EPQ_Score_Total, y = MFQ_Total,
+                        color = Condition)) +
+  geom_point(position = position_jitter(width = .1), alpha = .2) +
+  #connects means across a continuous variable
+  geom_line(stat = "summary", fun = mean, linewidth = 1) + 
+  geom_point(stat = "summary", fun = mean, size = 3) +
+  labs(x = "EPQ Score", y = "MFQ Score") +
+  scale_color_brewer(palette = "Set1", name = "Emotion")
+```
+
+## Regression interaction plot
+```{r}
+aggre_data <- aggre_data |>
+  dplyr::filter(!is.na(Condition))
+
+ggplot(aggre_data, aes( x = EPQ_Score_Total, y = MFQ_Total,
+                        color = Condition)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(
+    method = "lm",
+    se = TRUE
+  ) +
+  labs (
+    x = "EPQ Total Score",
+    y = "MFQ Total Score",
+    color = "Emotion Condition"
+  )+
+  theme_classic()
+```
+
+## Emotion x Idealism -> MFQ
+```{r}
+ggplot(emm1_df, aes(
+  x = Condition,
+  y = emmean,
+  fill = Idealism_level 
+)) + 
+  geom_col(
+    position = position_dodge(.9)
+  ) +
+  geom_errorbar(
+    aes(
+      ymin = lower.CL,
+      ymax = upper.CL
+    ),
+    position = position_dodge(.9),
+    width = .2
+  ) +
+  labs(
+    x = "Emotion Condition",
+    y = "Estimated MFQ Score",
+    fill = "Idealism"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Low" = "#7A8B8B",
+      "High" = "#BCD2EE"
+    ))
+```
+
+## Emotion x Relativism -> MFQ
+```{r}
+ggplot(emm2_df, aes(
+  x = Condition,
+  y = emmean,
+  fill = Relativism_level
+)) + 
+  geom_col(
+    position = position_dodge(.9)
+  ) +
+  geom_errorbar(
+    aes(
+      ymin = lower.CL,
+      ymax = upper.CL
+    ),
+    position = position_dodge(.9),
+    width = .2
+  ) +
+  labs(
+    x = "Emotion Condition",
+    y = "Estimated MFQ Score",
+    fill = "Relativism"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Low" = "#BCD2EE",
+      "High" = "#7A8B8B"
+    ))
+```
+
+### attempt on getting all 5 domains of MFQ by condition & ideology levels 
+```{r}
+mfq_ethic <- aggre_data|>
+  dplyr::select(id, Condition, AuthorityRespect, FairnessReciprocity, HarmCare, IngroupLoyalty,
+         PuritySanctity, Idealism_level, Relativism_level)
+
+mfq_ethic_long <- mfq_ethic |>
+  tidyr::pivot_longer(
+    cols = c(AuthorityRespect,
+             FairnessReciprocity,
+             HarmCare,
+             IngroupLoyalty,
+             PuritySanctity),
+    names_to = "Subscale",
+    values_to = "Score"
+  )
+```
+
+## Idealism
+```{r}
+mfq_long_aov <- aov_car(Score ~ Condition * Idealism_level + Error(id/Subscale),
+                        data = mfq_ethic_long)
+mfq_long_aov
+```
+
+```{r}
+emm_harmcare <- emmeans(mfq_long_aov, ~ Condition * Idealism_level)
+emm_fairnessreciprocity <- emmeans(mfq_long_aov, ~ Condition * Idealism_level)
+emm_ingrouployalty <- emmeans(mfq_long_aov, ~ Condition * Idealism_level)
+emm_authorityrespect <- emmeans(mfq_long_aov, ~ Condition * Idealism_level)
+emm_puritysactity <- emmeans(mfq_long_aov, ~ Condition * Idealism_level)
+
+harmcare_df <-as.data.frame(emm_harmcare)
+harmcare_df$Subscale <- "Harm/Care"
+fairnessreciprocity_df <- as.data.frame(emm_fairnessreciprocity)
+fairnessreciprocity_df$Subscale <- "Fairness/Reciprocity"
+ingrouployalty_df <- as.data.frame(emm_ingrouployalty)
+ingrouployalty_df$Subscale <- "Ingroup/Loyalty"
+authorityrespect_df <- as.data.frame(emm_authorityrespect)
+authorityrespect_df$Subscale <- "Authority/Respect"
+puritysanctity_df <- as.data.frame(emm_puritysactity)
+puritysanctity_df$Subscale <- "Purity/Sanctity"
+
+MFQ_emm <- dplyr::bind_rows(
+  harmcare_df,
+  fairnessreciprocity_df, 
+  ingrouployalty_df,
+  authorityrespect_df,
+  puritysanctity_df
+)
+```
+
+```{r}
+ggplot(MFQ_emm, 
+       aes(x = Condition, 
+           y = emmean, 
+           fill = Idealism_level)
+       ) +
+  geom_col(position = position_dodge(.8)
+             )+
+  geom_errorbar(aes(ymin = lower.CL,
+                    ymax = upper.CL
+                    ),
+                position = position_dodge(.9),
+                width = .2
+                )+
+  facet_wrap(~Subscale, ncol = 2) +
+  labs(x = "Emotion Condition",
+       y = "Estimated MFQ Score",
+       fill = "Idealism Level"
+       ) +
+  scale_fill_manual(
+    values = c(
+      "Low" = "#2F4F4F",
+      "High" = "#C1CDC1")
+    ) +
+  theme(
+    panel.spacing = unit(1.5, "lines")
+  )
+```
+
+## Relativism
+```{r}
+mfq_long_aov2 <- aov_car(Score ~ Condition * Relativism_level + Error(id/Subscale),
+                        data = mfq_ethic_long)
+mfq_long_aov2
+
+mfq_long_aov2_effsize <- eta_squared(mfq_long_aov2, partial = TRUE)
+mfq_long_aov2_effsize 
+
+emm_harmcare2 <- emmeans(mfq_long_aov2, ~ Condition * Relativism_level)
+emm_fairnessreciprocity2 <- emmeans(mfq_long_aov2, ~ Condition * Relativism_level)
+emm_ingrouployalty2 <- emmeans(mfq_long_aov2, ~ Condition * Relativism_level)
+emm_authorityrespect2 <- emmeans(mfq_long_aov2, ~ Condition * Relativism_level)
+emm_puritysactity2 <- emmeans(mfq_long_aov2, ~ Condition * Relativism_level)
+
+harmcare_df2 <-as.data.frame(emm_harmcare2)
+harmcare_df2$Subscale <- "Harm/Care"
+fairnessreciprocity_df2 <- as.data.frame(emm_fairnessreciprocity2)
+fairnessreciprocity_df2$Subscale <- "Fairness/Reciprocity"
+ingrouployalty_df2 <- as.data.frame(emm_ingrouployalty2)
+ingrouployalty_df2$Subscale <- "Ingroup/Loyalty"
+authorityrespect_df2 <- as.data.frame(emm_authorityrespect2)
+authorityrespect_df2$Subscale <- "Authority/Respect"
+puritysanctity_df2 <- as.data.frame(emm_puritysactity2)
+puritysanctity_df2$Subscale <- "Purity/Sanctity"
+
+MFQ_emm2 <- dplyr::bind_rows(
+  harmcare_df2,
+  fairnessreciprocity_df2, 
+  ingrouployalty_df2,
+  authorityrespect_df2,
+  puritysanctity_df2
+)
+```
+
+```{r}
+mfq_long_aov2_df <- as.data.frame(anova(mfq_long_aov2))
+mfq_long_aov2_df[] <- lapply(mfq_long_aov2_df, function(x) {
+  if (is.numeric(x)) round(x, 3) else x
+})
+mfq_long_aov2_ft <- flextable(mfq_long_aov2_df) |>
+  autofit()
+save_as_docx(mfq_long_aov2_ft, path = "MFQ Subscale Relativism ANOVA.docx")
+```
+
+### between subscales based on relativism estimated marginal means 
+```{r}
+### between subscales based on relativism levels 
+emm_mfq_R <- emmeans(mfq_long_aov2, pairwise ~ Relativism_level | Subscale)
+emm_mfq_R_df <- as.data.frame(emm_mfq_R$emmeans)
+emm_mfq_R_apa <- emm_mfq_R_df |>
+  mutate(
+    emmean = round(emmean, 2),
+    SE = round(SE, 2)
+  ) |>
+  rename(
+    'MFQ Subscale' = Subscale,
+    'M' = emmean,
+    'SE' = SE
+  )
+
+emm_mfq_R_apa 
+```
+### contrasts
+```{r}
+### extracting contrasts
+mfqR_constrasts_df <- as.data.frame(emm_mfq_R$contrasts) 
+mfqR_contrasts_apa <- mfqR_constrasts_df |>
+  mutate (estimate = round(estimate, 2),
+          SE = round (SE, 2),
+          p.value = round(p.value, 3)
+          ) |>
+  rename(
+    Contrast = contrast,
+    'Mean Difference' = estimate,
+    'SE' = SE,
+    'p' = p.value 
+  )
+
+mfqR_contrasts_apa
+
+mfqR_contrast_ft <-(flextable(mfqR_contrasts_apa))
+save_as_docx(mfqR_contrast_ft, path = "MFQ Relativism Contrasts.docx")
+
+```
+
+```{r}
+### between subscales only
+emmeans(mfq_long_aov2, pairwise ~ Subscale)
+```
+
+```{r}
+ggplot(MFQ_emm2, 
+       aes(x = Condition, 
+           y = emmean, 
+           fill = Relativism_level)
+       ) +
+  geom_col(position = position_dodge(.8)
+             )+
+  geom_errorbar(aes(ymin = lower.CL,
+                    ymax = upper.CL
+                    ),
+                position = position_dodge(.9),
+                width = .2
+                )+
+  facet_wrap(~Subscale, ncol = 2) +
+  labs(x = "Emotion Condition",
+       y = "Estimated MFQ Score",
+       fill = "Relativism Level"
+       ) +
+  scale_fill_manual(
+    values = c(
+      "Low" = "#2F4F4F",
+      "High" = "#C1CDC1")
+    ) +
+  theme(
+    panel.spacing = unit(1, "lines")
+  )
+```
+
+
