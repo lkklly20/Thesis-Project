@@ -820,10 +820,6 @@ pa_effectsize
 **PRE** Mean = 2.81, SD = 0.901
 **POST** Mean = 2.64, SD = 0.952
 
-For a control check, a mixed ANOVA  was conducted to examine changes in affect from pre- to post-positive affect. There was a significant *main effect of time* *F*(1, 111) = 18.12, *p* < 0.001, $\eta^2p$ = 0.14, indicating a change in positive affect from pre- (*M* = 2.83, *SD* = 0.901) to post-induction (*M* = 2.64, *SD* = 0.952). However, this change did not differ between conditions, as the *condition and time interaction* was not significant, *F*(1, 111) = 2.47, *p* = 0.119, $\eta^2p$ = 0.02. A significant main effect of time most likely suggest general arousal effect rather than specific condition of fear/anger induction. 
-
-Overall, positive affect was not deferentially influenced by condition, suggesting that manipulation primarily affected negative affect rather than general positive mood. 
-
 ## Manipulation check Pre-/Post- Negative Affect PANAS
 ```{r}
 na_long <- aggre_data |>
@@ -883,8 +879,6 @@ na_long_effectsize
 **POST-FEAR** Mean = 1.83, SD = 0.764
 **PRE-ANGER** Mean = 1.86, SD = 0.680
 **POST-ANGER** Mean = 1.68, SD = 0.661
-
-A mixed-design ANOVA was conducted to examine changes in affect from pre- to post-negative affect manipulation. There was a significant *main affect of time*, indicating that participants' affect significantly changed from pre-induction (*M* = 1.87, *SD* = 0.693) to post-induction (*M* = 1.75, *SD* = 0.717), *F*(1, 111) = 7.66, *p* = 0.007, $\eta^2p$ = 0.07. However, there was not a significant *interaction affect* between emotion condition and time, *F*(1, 111) = 2.38, *p* = 0.126, $\eta^2p$ = 0.02, indicating that changes in affect over time did not differ between the fear and anger condition. 
 
 ## MFQ X Emotion(Fear/Anger)
 ```{r}
@@ -951,8 +945,6 @@ Low Idealism-Anger (Mean = 2.88, SD = 0.457)
 High Idealism- Fear (Mean = 2.86, SD = 0.577)
 High Idealism- Anger (Mean = 2.96, SD = 0.443)
 
-A 2 x 2 between subjects ANOVA was conducted to examine the effects of idealism levels (high vs. low) and emotions (fear vs. anger) on MFQ total scores. The *main effect on levels* of idealism was not significant, *F*(1, 109) = 0.04, *p* = 0.850, $\eta^2p$ = 0.0003. The main *effect of emotions* was also not significant, *F*(1, 109) = 0.13, *p* = 0.715, $\eta^2p$ = 0.0012. The *interaction* between levels of Idealism and emotions was not significant *F*(1, 109) = 0.92, *p* = 0.339, $\eta^2p$ = 0.0084.
-
 # (High/Low)Relativism + Emotion(Fear/Anger)
 ```{r}
 aov_relativism_condition_mfq <- aov_car(MFQ_Total ~ 
@@ -1011,8 +1003,6 @@ Low Relativism-Anger (Mean = 2.72, SD = 0.491)
 High Relativism-Fear (Mean = 3.11, SD = 0.542)
 High Relativism-Anger (Mean = 3.06, SD = 0.366)
 
-A 2 x 2 between subjects ANOVA was conducted to examine the effects of relativism levels (high vs. low) and emotions (fear vs. anger) on MFQ total scores. There is a significant *main effect of relativism level,* *F*(1, 109) = 12.08, *p*< 0.001, $\eta^2p$ = 0.10, indicating that the MFQ total scores differed between participants with high and low relativism levels. The main *effects of emotions* was not significant, *F*(1, 109) = 0.80, *p* = 0.373, $\eta^2p$ = 0.0073. The *interaction* between levels of relativism and emotions was not significant *F*(1, 109) = 0.11, *p* = 0.741, $\eta^2p$ = 0.001.
-
 # Model Estimated Means on (High/Low)Idealism
 ```{r}
 emm2 <- emmeans(
@@ -1060,9 +1050,6 @@ ggplot(plot_data,
 ```{r}
 emmeans(emm1, pairwise ~ Idealism_level | Condition)
 ```
-Simple effects analyses indicated that within the anger condition, moral intuition scores did not significantly differ between participants high in idealism (*M*=2.96) and low in idealism (*M*=2.88), *p* = 0.5945. 
-
-Similarly, within the fear condition, moral intuition scores did not significantly differ between low idealism (*M*=3.01) and high idealism (*M*=2.90) participants, *p* = 0.4088.
 
 # Model Estimated Means on (High/Low)Relativism
 ```{r}
@@ -1105,9 +1092,6 @@ ggplot(plot_data,
 ```{r}
 emmeans(emm2, pairwise ~ Relativism_level | Condition)
 ```
-Simple effects analyses indicated  that within the anger condition, moral intuition scores did significantly differ between participants high in relativism (*M* = 3.06) and participants low in relativism (*M* = 2.72), *p* =  0.0100. 
-
-Meanwhile, within the fear condition, moral intuition scores are also significantly different between participants high in relativism (*M* = 3.11) and low in relativism (*M* = 2.83) participants, *p* = 0.0243. 
 
 ## Plot- continuous epq score x mfq score relationship split by condition
 ```{r}
